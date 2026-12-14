@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.8
+
+- Update Checkmate Capture to 2.0.1.
+- Update the Alpine base image to 3.25.
+- Update Home Assistant builder and GitHub Actions dependencies.
+- Fix build metadata handling for names and descriptions containing spaces.
+- Capture 2 changes the SMART API response to a list of drives; current Checkmate versions remain compatible.
+
 ## 0.1.7
 
 - Publish pre-built GHCR images with the Home Assistant builder workflow.
