@@ -32,6 +32,27 @@ In Checkmate, open **Infrastructure**, add a server, and use:
 - Address: `http://<home-assistant-host>:59232`
 - Secret: the `api_secret` configured in this app
 
+## Changelog
+
+### 0.1.8
+
+- Update Checkmate Capture to 2.0.1 and Alpine to 3.25.
+- Update Home Assistant builder and GitHub Actions dependencies.
+- Fix build metadata handling for names and descriptions containing spaces.
+- Capture 2 changes the SMART API response to a list of drives; current Checkmate versions remain compatible.
+
+### 0.1.7
+
+- Publish pre-built images on GHCR for both supported architectures.
+- Install the add-on from the signed public image.
+
+### 0.1.6
+
+- Add a custom AppArmor profile to improve the Home Assistant security rating.
+- Mount the add-on config directory read-only.
+
+See the [full changelog](checkmate_capture/CHANGELOG.md) for earlier releases.
+
 ## Contributions
 
 Improvements are welcome. If you get this working on other Home Assistant hardware, architectures, or setups, feel free to open an issue or PR with what changed. Bonus points for logs, because "works on my machine" is only a deployment strategy if the machine is mine.
