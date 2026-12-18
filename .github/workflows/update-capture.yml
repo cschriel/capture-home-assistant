@@ -9,6 +9,8 @@ permissions:
   contents: write
   pull-requests: write
 
+concurrency: update-capture
+
 jobs:
   update-capture:
     name: Check upstream release
@@ -17,20 +19,26 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1
+        with:
+          # Include update branches left by previous runs.
+          fetch-depth: 0
 
       - name: Find latest Capture release
-        id: latest
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           tag="$(gh api repos/bluewave-labs/capture/releases/latest --jq '.tag_name')"
           version="${tag#v}"
-          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Unexpected Capture release version"
+            exit 1
+          fi
+          echo "VERSION=${version}" >> "$GITHUB_ENV"
+          echo "BRANCH=update/checkmate-capture-${version}" >> "$GITHUB_ENV"
 
       - name: Update pinned Capture version
-        run: ruby scripts/update_capture_version.rb "${{ steps.latest.outputs.version }}"
+        run: ruby scripts/update_capture_version.rb "$VERSION"
 
       - name: Check for changes
         id: changes
@@ -42,34 +50,39 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Commit changes
+      - name: Create or reuse update branch
         if: steps.changes.outputs.changed == 'true'
-        env:
-          VERSION: ${{ steps.latest.outputs.version }}
         run: |
           set -euo pipefail
-          BRANCH="update/checkmate-capture-${VERSION}"
+          files=(checkmate_capture/Dockerfile checkmate_capture/config.yaml checkmate_capture/CHANGELOG.md)
+          if git show-ref --verify --quiet "refs/remotes/origin/${BRANCH}"; then
+            if ! git diff --quiet "origin/${BRANCH}" -- "${files[@]}"; then
+              echo "::error::${BRANCH} differs from the generated update. Review it before retrying."
+              exit 1
+            fi
+            echo "Reusing ${BRANCH}."
+            exit 0
+          fi
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "${BRANCH}"
-          git add checkmate_capture/Dockerfile checkmate_capture/config.yaml checkmate_capture/CHANGELOG.md
+          git add -- "${files[@]}"
           git commit -m "Update Checkmate Capture to ${VERSION}"
-          git push --force-with-lease origin "${BRANCH}"
-          echo "BRANCH=${BRANCH}" >> "$GITHUB_ENV"
+          git push origin "${BRANCH}"
 
       - name: Open pull request
         if: steps.changes.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.latest.outputs.version }}
         run: |
           set -euo pipefail
           title="Update Checkmate Capture to ${VERSION}"
           body="$(printf 'Updates the Home Assistant add-on to use Checkmate Capture `%s`.\n\nThis was opened automatically after checking the latest upstream `bluewave-labs/capture` release. Please verify it on the actual Home Assistant Blue box, because apparently production is also the test lab now.\n' "${VERSION}")"
 
-          existing_pr="$(gh pr list --head "${BRANCH}" --json number --jq '.[0].number // empty')"
+          existing_pr="$(gh pr list --base main --head "${BRANCH}" --json number --jq '.[0].number // empty')"
           if [ -n "${existing_pr}" ]; then
-            gh pr edit "${existing_pr}" --title "${title}" --body "${body}"
+            echo "Pull request #${existing_pr} is already open."
           else
             gh pr create --base main --head "${BRANCH}" --title "${title}" --body "${body}"
           fi
